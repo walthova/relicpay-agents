@@ -218,7 +218,7 @@ pub mod relicpay_agents {
         Ok(())
     }
 
-    /// The big red button. Terminal: write a new mandate to re-enable.
+    /// The big red button.
     pub fn revoke_mandate(ctx: Context<OwnerMandate>) -> Result<()> {
         let mandate = &mut ctx.accounts.mandate;
         mandate.revoked = true;
@@ -298,7 +298,6 @@ pub mod relicpay_agents {
         agreement.reason = reason.clone();
         agreement.bump = ctx.bumps.agreement;
 
-        // The pool pays the merchant up front.
         let seeds: &[&[u8]] = &[SEED_POOL, &[pool.bump]];
         token::transfer(
             CpiContext::new_with_signer(
@@ -831,7 +830,7 @@ pub enum RelicError {
     OverRepay,
     #[msg("This agreement is already fully repaid.")]
     AlreadyRepaid,
-    #[msg("The faucet gives between 0 and 1,000 mock USDC per request.")]
+    #[msg("Faucet amount must be greater than zero and at most 1,000 mock USDC.")]
     FaucetLimit,
     #[msg("Arithmetic overflow.")]
     MathOverflow,
