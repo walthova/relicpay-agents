@@ -82,7 +82,7 @@ function resolveMerchant(m: string): PublicKey {
   return named ? named[1] : new PublicKey(m);
 }
 
-export type ActResult = { ok: boolean; sig?: string; code?: string; message?: string };
+type ActResult = { ok: boolean; sig?: string; code?: string; message?: string };
 
 /** Preview, then send. Reports whether the chain accepted the purchase. */
 export async function act(agent: Keypair, owner: PublicKey, intent: Intent, log = console.log): Promise<ActResult> {
