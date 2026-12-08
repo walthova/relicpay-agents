@@ -1,6 +1,6 @@
-# RelicPay Agents
+# RelicPay Agents (prototype)
 
-**The first protocol where AI agents can buy now, pay later on your behalf, safely.**
+**A hackathon prototype of agent credit for RelicPay: the design lets an AI agent spend inside limits its owner sets. In development, not live. Devnet only, mock USDC, not audited.**
 
 Give your agent a company card with a written job description. The rules live on-chain, so even a hacked or confused agent cannot overspend.
 
