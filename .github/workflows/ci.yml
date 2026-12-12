@@ -43,7 +43,7 @@ jobs:
       - name: Scan pull request commits
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: '"$RUNNER_TEMP/gitleaks" git --redact --no-banner --log-opts="$BASE_SHA..HEAD" .'
+        run: '"$RUNNER_TEMP/gitleaks" git --redact --no-banner --log-opts="--diff-merges=first-parent $BASE_SHA..HEAD" .'
 
   audit:
     name: npm audit (advisory)
