@@ -132,7 +132,7 @@ This is a separate addition for the CoinGecko × Superteam Long Tail hackathon, 
 
 The demo reuses the deployed program [`HwMQv76mcuPCMmoW3APdn3ceqikHWoWRq1YVy5n3PurH`](https://explorer.solana.com/address/HwMQv76mcuPCMmoW3APdn3ceqikHWoWRq1YVy5n3PurH?cluster=devnet); no program changes or redeploy. The owner creates a mandate PDA derived from `["mandate", owner, agent]`. Only the agent's own scoped keypair signs the purchase; it never receives the owner's signing key. The price guard is an **off-chain, agent-side policy check**, not on-chain enforcement. The mandate still enforces the spending caps, approved merchants, expiry and revocation.
 
-Case (a) devnet purchase signature, explorer link and screenshot: **pending a funded run**. The recorded attempt stopped before purchase setup because the devnet fee payer had no SOL. Cases (b) and (c) sent no transactions.
+Case (a) was confirmed on devnet: [`zxSjt3BWY8ktDyfevRtBA5j7H5KXjRfGVMULhzcTkR8JsyEJwRgbRqLeRNWXmSygMJbQ6jJBys7dzdp7jBTXtfr`](https://explorer.solana.com/tx/zxSjt3BWY8ktDyfevRtBA5j7H5KXjRfGVMULhzcTkR8JsyEJwRgbRqLeRNWXmSygMJbQ6jJBys7dzdp7jBTXtfr?cluster=devnet). Cases (b) and (c) sent no purchase transactions. The screenshots and sample log are from the same run.
 
 ### Run the Long Tail demo
 
@@ -160,6 +160,8 @@ The script runs (b) and (c) before (a) so the refusal cases can run without a fu
 For an existing mandate, pass the merchant's structured token quote directly to `npm run agent -- --quote-file /path/to/quote.json` with `OWNER` and `AGENT_KEY` set. The JSON fields are `merchant`, `reason`, `quoteToken` (Solana mint), `quoteAmount` (token units), and `amount` (requested USDC). The original natural-language mode is for USDC-denominated requests, not a market data source.
 
 #### Captured devnet output
+
+![Fair quote accepted and purchase confirmed on devnet; price data by CoinGecko](docs/longtail-fair.png)
 
 ![Inflated quote refused before transaction construction; price data by CoinGecko](docs/longtail-inflated.png)
 
