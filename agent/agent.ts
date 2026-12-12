@@ -10,6 +10,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import fs from "fs";
 import path from "path";
+import { stripVTControlCharacters } from "node:util";
 import { Keypair, PublicKey } from "@solana/web3.js";
 import {
   MERCHANTS,
@@ -164,8 +165,9 @@ async function submitPurchase(agent: Keypair, owner: PublicKey, intent: Intent, 
   const amount = USDC(intent.amount);
   const remainingAfter = Number(mandate.budget.sub(mandate.spent).sub(amount).toString());
   const usedAfter = line > 0 ? Math.round(((debt + Number(amount.toString())) / line) * 100) : 0;
+  const previewReason = stripVTControlCharacters(intent.reason).replace(/[\p{Cc}\p{Cf}]/gu, "");
   log(
-    `  Preview: agent will spend ${intent.amount} USDC at ${merchantName(merchant)} for "${intent.reason}".\n` +
+    `  Preview: agent will spend ${intent.amount} USDC at ${merchantName(merchant)} for "${previewReason}".\n` +
       `           Mandate remaining after: ${fmt(Math.max(remainingAfter, 0))} USDC. ` +
       `Credit line used after: ${usedAfter}%.`
   );

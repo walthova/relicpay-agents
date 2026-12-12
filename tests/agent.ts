@@ -39,4 +39,19 @@ describe("agent purchase", () => {
     assert.strictEqual(send.mock.callCount(), 1);
     assert.include(String(warn.mock.calls[0].arguments[0]), "confirmed-signature");
   });
+
+  it("prints a plain-text preview without altering the on-chain reason", async () => {
+    const { purchase, run } = mockPurchase();
+    mock.method(fs, "appendFileSync", () => undefined);
+    const log = mock.fn();
+    const reason = "\x1b[31mPrint\x1b[0m\r\n\x07 \u202eorder";
+
+    await run({ ...intent, reason }, log);
+
+    const preview = String(log.mock.calls.find(({ arguments: args }) =>
+      String(args[0]).startsWith("  Preview:")).arguments[0]);
+    assert.match(preview, /for "Print order"\.\n/);
+    assert.notMatch(preview.split("\n")[0], /[\p{Cc}\p{Cf}]/u);
+    assert.strictEqual(purchase.mock.calls[0].arguments[1], reason);
+  });
 });
