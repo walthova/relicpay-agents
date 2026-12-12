@@ -122,15 +122,15 @@ This is a separate addition for the CoinGecko × Superteam Long Tail hackathon, 
 
 ### How CoinGecko API is used
 
-- With a key, the guard calls [Onchain Simple Token Price](https://docs.coingecko.com/reference/onchain-simple-price), `/api/v3/onchain/simple/networks/solana/token_price/{mint}`. It reads `data.attributes.token_prices[mint]` (USD) and `data.attributes.last_trade_timestamp[mint]` (Unix seconds). Demo keys use `x-cg-demo-api-key` on `api.coingecko.com`; Pro keys use `x-cg-pro-api-key` on `pro-api.coingecko.com`.
+- With a key, the guard calls [Onchain Simple Token Price](https://docs.coingecko.com/reference/onchain-simple-price), `/api/v3/onchain/simple/networks/solana/token_price/{mint}`. It reads `data.attributes.token_prices[mint]` (USD) and `data.attributes.last_trade_timestamp[mint]` (Unix seconds). Demo keys use `x-cg-demo-api-key` on `api.coingecko.com`; Pro keys use `x-cg-pro-api-key` on `pro-api.coingecko.com`. The keyed path has only been tested with fixtures; the live evidence below uses the keyless path.
 - Without a key, [Simple Price](https://docs.coingecko.com/reference/simple-price) is available for an explicit mint-to-ID allowlist (wrapped SOL → `solana`, JUP → `jupiter-exchange-solana`). The request asks for `vs_currencies=usd&include_last_updated_at=true` and reads the ID's `usd` and `last_updated_at`. Other mints are refused without a key; keyed API errors do not silently switch sources.
 - No local price cache: every check requests a new observation. CoinGecko can return cached market data, so the guard rejects missing, invalid, future-dated or stale source timestamps; receipt time alone never establishes freshness. The owner sets `maxPriceAgeSec` and `maxDeviationBps` in [`agent/config.json`](agent/config.json).
-- Fair mock USDC is token quantity × token USD price (the demo treats mock USDC as USD-denominated). The agent compares the actual six-decimal payment amount against fair value in basis points. Missing data, request errors or a gap above the owner's limit stop the purchase before a transaction is built. USDC quotes log `USDC quote, no price check`. Price data by [CoinGecko](https://www.coingecko.com/).
+- All payment amounts are mock USDC on devnet. Fair value is token quantity × token USD price, treating mock USDC as USD-denominated. The deviation check is two-sided: it refuses quotes that look too cheap as well as too expensive whenever the gap exceeds the owner's limit in basis points. Missing data and request errors also stop the purchase before a transaction is built. USDC quotes log `USDC quote, no price check`. Price data by [CoinGecko](https://www.coingecko.com/).
 - One JSON object per agent decision goes to `logs/price-guard.jsonl`: quote/payment inputs and policy, endpoint actually used, raw price, market and receipt timestamps, outcome and signature if the purchase succeeded. The [sample log](logs/price-guard.sample.jsonl) is from a real run and contains no keys.
 
 ### How Solana is used
 
-The demo reuses the deployed program [`HwMQv76mcuPCMmoW3APdn3ceqikHWoWRq1YVy5n3PurH`](https://explorer.solana.com/address/HwMQv76mcuPCMmoW3APdn3ceqikHWoWRq1YVy5n3PurH?cluster=devnet); no program changes or redeploy. The owner creates a mandate PDA derived from `["mandate", owner, agent]`. Only the agent's own scoped keypair signs the purchase; it never receives the owner's signing key. The price guard is an **agent-side policy check**, not on-chain enforcement. The mandate still enforces the spending caps, approved merchants, expiry and revocation.
+The demo reuses the deployed program [`HwMQv76mcuPCMmoW3APdn3ceqikHWoWRq1YVy5n3PurH`](https://explorer.solana.com/address/HwMQv76mcuPCMmoW3APdn3ceqikHWoWRq1YVy5n3PurH?cluster=devnet); no program changes or redeploy. The owner creates a mandate PDA derived from `["mandate", owner, agent]`. Only the agent's own scoped keypair signs the purchase; it never receives the owner's signing key. The price guard is an **off-chain, agent-side policy check**, not on-chain enforcement. The mandate still enforces the spending caps, approved merchants, expiry and revocation.
 
 Case (a) devnet purchase signature, explorer link and screenshot: **pending a funded run**. The recorded attempt stopped before purchase setup because the devnet fee payer had no SOL. Cases (b) and (c) sent no transactions.
 
@@ -140,7 +140,7 @@ Use Node 22.12+ and run from the repository root:
 
 ```bash
 npm ci
-npm test -- price-guard.ts
+npm test -- price-guard.ts agent.ts
 
 # Optional: use the primary onchain endpoint. Leave the key empty for the public fallback.
 cp .env.example .env
