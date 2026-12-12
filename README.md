@@ -116,6 +116,57 @@ Run everything locally instead of devnet: start `solana-test-validator` with the
 
 The model can be fooled. The mandate cannot.
 
+## Long Tail entry: CoinGecko price guard (built from Dec 1, 2026)
+
+This is a separate addition for the CoinGecko × Superteam Long Tail hackathon, AI Agents track. The new work is the agent-side quote check, owner policy, decision log, fixture tests and devnet demo. The original RelicPay Agents prototype and its deployed program are prior work. The entry's commit range is [`eed2e80..HEAD` on the feature branch](https://github.com/walthova/relicpay-agents/compare/eed2e80...devin/1797042975-coingecko-price-guard).
+
+### How CoinGecko API is used
+
+- With a key, the guard calls [Onchain Simple Token Price](https://docs.coingecko.com/reference/onchain-simple-price), `/api/v3/onchain/simple/networks/solana/token_price/{mint}`. It reads `data.attributes.token_prices[mint]` (USD) and `data.attributes.last_trade_timestamp[mint]` (Unix seconds). Demo keys use `x-cg-demo-api-key` on `api.coingecko.com`; Pro keys use `x-cg-pro-api-key` on `pro-api.coingecko.com`.
+- Without a key, [Simple Price](https://docs.coingecko.com/reference/simple-price) is available for an explicit mint-to-ID allowlist (wrapped SOL → `solana`, JUP → `jupiter-exchange-solana`). The request asks for `vs_currencies=usd&include_last_updated_at=true` and reads the ID's `usd` and `last_updated_at`. Other mints are refused without a key; keyed API errors do not silently switch sources.
+- No local price cache: every check requests a new observation. CoinGecko can return cached market data, so the guard rejects missing, invalid, future-dated or stale source timestamps; receipt time alone never establishes freshness. The owner sets `maxPriceAgeSec` and `maxDeviationBps` in [`agent/config.json`](agent/config.json).
+- Fair mock USDC is token quantity × token USD price (the demo treats mock USDC as USD-denominated). The agent compares the actual six-decimal payment amount against fair value in basis points. Missing data, request errors or a gap above the owner's limit stop the purchase before a transaction is built. USDC quotes log `USDC quote, no price check`. Price data by [CoinGecko](https://www.coingecko.com/).
+- One JSON object per agent decision goes to `logs/price-guard.jsonl`: quote/payment inputs and policy, endpoint actually used, raw price, market and receipt timestamps, outcome and signature if the purchase succeeded. The [sample log](logs/price-guard.sample.jsonl) is from a real run and contains no keys.
+
+### How Solana is used
+
+The demo reuses the deployed program [`HwMQv76mcuPCMmoW3APdn3ceqikHWoWRq1YVy5n3PurH`](https://explorer.solana.com/address/HwMQv76mcuPCMmoW3APdn3ceqikHWoWRq1YVy5n3PurH?cluster=devnet); no program changes or redeploy. The owner creates a mandate PDA derived from `["mandate", owner, agent]`. Only the agent's own scoped keypair signs the purchase; it never receives the owner's signing key. The price guard is an **agent-side policy check**, not on-chain enforcement. The mandate still enforces the spending caps, approved merchants, expiry and revocation.
+
+Case (a) devnet purchase signature, explorer link and screenshot: **pending a funded run**. The recorded attempt stopped before purchase setup because the devnet fee payer had no SOL. Cases (b) and (c) sent no transactions.
+
+### Run the Long Tail demo
+
+Use Node 22.12+ and run from the repository root:
+
+```bash
+npm ci
+npm test -- price-guard.ts
+
+# Optional: use the primary onchain endpoint. Leave the key empty for the public fallback.
+cp .env.example .env
+# Edit .env locally, then load it into your shell:
+set -a; . ./.env; set +a
+
+# (b) inflated and (c) missing data: no wallet or fees needed.
+npm run longtail-demo -- --refusals-only
+
+# All three cases: supply a fee-payer keypair funded with at least 0.021 devnet SOL.
+# The path may point outside the repo; never commit a keypair.
+LONGTAIL_FUNDER=/path/to/devnet-keypair.json npm run longtail-demo
+```
+
+The script runs (b) and (c) before (a) so the refusal cases can run without a funded wallet. It derives the fair and inflated USDC requests from live market data, then checks each quoted payment independently. Case (c) supplies the program address as an unpriced mint; on the keyless path it is refused before making a price request. Case (a) uses fresh, separate owner and agent wallets and obtains collateral from the mock USDC faucet. The script requires devnet even if `RPC_URL` is overridden.
+
+For an existing mandate, pass the merchant's structured token quote directly to `npm run agent -- --quote-file /path/to/quote.json` with `OWNER` and `AGENT_KEY` set. The JSON fields are `merchant`, `reason`, `quoteToken` (Solana mint), `quoteAmount` (token units), and `amount` (requested USDC). The original natural-language mode is for USDC-denominated requests, not a market data source.
+
+#### Captured devnet output
+
+![Inflated quote refused before transaction construction; price data by CoinGecko](docs/longtail-inflated.png)
+
+![Missing-data quote refused before transaction construction](docs/longtail-missing-data.png)
+
+[RelicPay](https://relicpay.app) · [RelicPay v2 (prior work)](https://github.com/walthova/relicpay-v2)
+
 ## Tracks
 
 MLH Solana Hackathon: **AI Track**, **DeFi Track**, Top 3 Overall.
