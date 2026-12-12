@@ -23,9 +23,13 @@ const fs = require("fs");
 const mocha = new Mocha({ timeout: 60000 });
 
 const testDir = path.join(__dirname, "..", "tests");
-fs.readdirSync(testDir)
-  .filter((f) => f.endsWith(".ts"))
-  .forEach((f) => mocha.addFile(path.join(testDir, f)));
+const suiteFiles = fs.readdirSync(testDir).filter((f) => f.endsWith(".ts"));
+const selected = process.argv.slice(2);
+if (selected.some((file) => !suiteFiles.includes(file))) {
+  console.error("Pass test file names from tests/ or omit them to run all suites.");
+  process.exit(1);
+}
+(selected.length ? selected : suiteFiles).forEach((f) => mocha.addFile(path.join(testDir, f)));
 
 mocha.run((failures) => {
   process.exitCode = failures ? 1 : 0;

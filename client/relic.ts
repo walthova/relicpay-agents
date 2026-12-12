@@ -42,6 +42,11 @@ export function saveKeypair(file: string, kp: Keypair) {
 
 export const connection = new Connection(RPC_URL, "confirmed");
 
+export async function requireDevnet(): Promise<void> {
+  if (await connection.getGenesisHash() !== "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG")
+    throw new Error("Long Tail purchases require Solana devnet");
+}
+
 /** A program client that signs as `signer`. */
 export function programFor(signer: Keypair): Program<any> {
   const provider = new anchor.AnchorProvider(connection, new anchor.Wallet(signer), {
