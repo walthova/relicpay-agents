@@ -140,8 +140,16 @@ export async function act(agent: Keypair, owner: PublicKey, intent: Intent, log 
         decision: check ? (check.allow ? "allow" : "refuse") : "skip",
         txSignature: result?.sig ?? null,
       }) + "\n");
+    } catch (err) {
+      if (!result?.sig) throw err;
+      console.warn(`Warning: could not append the price guard decision for confirmed purchase ${result.sig}.`);
     } finally {
-      fs.closeSync(fd);
+      try {
+        fs.closeSync(fd);
+      } catch (err) {
+        if (!result?.sig) throw err;
+        console.warn(`Warning: could not close the price guard decision log for confirmed purchase ${result.sig}.`);
+      }
     }
   }
 }
