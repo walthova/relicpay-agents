@@ -1,0 +1,6 @@
+{
+  "pricePolicy": {
+    "maxDeviationBps": 200,
+    "maxPriceAgeSec": 180
+  }
+}

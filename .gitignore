@@ -19,3 +19,7 @@ out/
 
 # Demo videos (large; share separately)
 recordings/
+
+# Price guard audit output (only the captured sample is checked in)
+/logs/*
+!/logs/price-guard.sample.jsonl

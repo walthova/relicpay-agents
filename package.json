@@ -6,7 +6,8 @@
   "scripts": {
     "test": "node scripts/test.js",
     "agent": "ts-node --transpile-only agent/agent.ts",
-    "demo": "ts-node --transpile-only scripts/demo.ts"
+    "demo": "ts-node --transpile-only scripts/demo.ts",
+    "longtail-demo": "ts-node --transpile-only scripts/longtail-demo.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.97.0",
