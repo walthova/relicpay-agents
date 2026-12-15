@@ -24,8 +24,6 @@ export const fmt = (raw: BN | number | bigint) => (Number(raw.toString()) / 1_00
 
 export const cluster = RPC_URL.includes("devnet") ? "devnet" : `custom&customUrl=${encodeURIComponent(RPC_URL)}`;
 export const explorerTx = (sig: string) => `https://explorer.solana.com/tx/${sig}?cluster=${cluster}`;
-export const explorerAddr = (a: PublicKey) =>
-  `https://explorer.solana.com/address/${a.toBase58()}?cluster=${cluster}`;
 
 const KEYS_DIR = path.join(__dirname, "..", ".keys");
 
