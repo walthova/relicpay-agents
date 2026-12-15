@@ -90,7 +90,7 @@ Requirements: Rust, Solana CLI, Anchor 0.32.1, Node 22.12+.
 
 ```bash
 npm install
-anchor build && anchor test          # 18 tests: happy path + every rejection
+anchor build && anchor test          # 18 tests: happy path plus NotUpgradeAuthority, InvalidMandate, OverPurchaseCap, MerchantNotAllowed, OverBudget, NotMandateAgent, NotMandateOwner, ConstraintSeeds, ExceedsCreditLine, MandateRevoked, MandateExpired, OverRepay, AlreadyRepaid
 
 # Demo on devnet (needs a funded .keys/deployer.json; keys are gitignored)
 ./demo.sh                            # hardcoded requests, no API key needed

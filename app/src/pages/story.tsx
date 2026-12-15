@@ -1,6 +1,6 @@
 // A visual, auto-playing walkthrough of the RelicPay Agents demo for video.
-// Every number and verdict comes from a real devnet run (lib/demo-run.json,
-// written by scripts/demo.ts); the visuals are illustrative.
+// Rejection text, error codes, transaction ids, and the attacker address come
+// from lib/demo-run.json (written by scripts/demo.ts).
 //
 //   /story            click Play, or use arrow keys / space
 //   /story?autoplay=1 starts immediately (used for recording)

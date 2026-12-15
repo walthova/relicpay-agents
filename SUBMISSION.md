@@ -23,7 +23,7 @@ AI agents are becoming buyers, paying in stablecoins over rails like x402. Today
 ## How we built it
 
 - Anchor 0.32.1 program on Solana devnet: CreditVault, Pool, Mandate, and Agreement PDAs. Checked math, `has_one` and signer constraints, PDA seed validation, and plain-English custom errors.
-- 18 Anchor tests: the happy path plus every rejection, including the agent trying to raise its own limits or revoke its own mandate.
+- 18 Anchor tests: the happy path plus NotUpgradeAuthority, InvalidMandate, OverPurchaseCap, MerchantNotAllowed, OverBudget, NotMandateAgent, NotMandateOwner (the agent trying to raise its own limits or revoke its own mandate), ConstraintSeeds, ExceedsCreditLine, MandateRevoked, MandateExpired, OverRepay, and AlreadyRepaid.
 - A TypeScript agent that holds only its own key. Claude parses a plain-English request into `{merchant, amount, reason}`, the agent previews the spend, sends it, and explains any on-chain rejection in plain English.
 - A Next.js dashboard with Solana wallet adapter: deposit collateral, write a mandate, watch a live feed of agent purchases, hit the big red Revoke button, and repay.
 
