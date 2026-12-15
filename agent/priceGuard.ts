@@ -4,8 +4,8 @@ export const SOL_MINT = "So11111111111111111111111111111111111111112";
 export const PRICE_ATTRIBUTION = "Price data by CoinGecko (https://www.coingecko.com/)";
 export const GECKOTERMINAL_ATTRIBUTION = "On-chain price data by GeckoTerminal (https://www.geckoterminal.com/), a CoinGecko product (https://www.coingecko.com/)";
 const GECKOTERMINAL_API = "https://api.geckoterminal.com/api/v2";
-const VOLUME_SORT = "h24_volume_usd_desc";
-const POOLS_TO_CHECK = 3;
+const POOL_SORTS = ["h24_volume_usd_desc", "h24_volume_usd_liquidity_desc"];
+const POOLS_PER_SORT = 3;
 
 const SIMPLE_IDS = new Map([
   [SOL_MINT, "solana"],
@@ -71,15 +71,21 @@ function numberFrom(value: unknown): number | null {
 }
 
 async function newestMatchingTrade(get: (url: string) => Promise<Response>, mint: string, price: unknown) {
-  const pools = await get(`${GECKOTERMINAL_API}/networks/solana/tokens/${mint}/pools?page=1&sort=${VOLUME_SORT}`);
-  if (!pools.ok) throw new PriceSourceError(`GeckoTerminal pools HTTP ${pools.status}`);
-  const rows = (await pools.json() as PoolResponse)?.data;
-  if (!Array.isArray(rows) || !rows.length) throw new PriceSourceError("Missing GeckoTerminal pools for price timestamp");
-
-  const results = await Promise.allSettled(rows.slice(0, POOLS_TO_CHECK).map(async (pool) => {
-    const address = pool?.attributes?.address;
-    if (typeof address !== "string" || !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(address))
-      throw new PriceSourceError("Invalid GeckoTerminal pool address");
+  const rankings = await Promise.allSettled(POOL_SORTS.map(async (sort) => {
+    const pools = await get(`${GECKOTERMINAL_API}/networks/solana/tokens/${mint}/pools?page=1&sort=${sort}`);
+    if (!pools.ok) throw new PriceSourceError(`GeckoTerminal pools HTTP ${pools.status}`);
+    const rows = (await pools.json() as PoolResponse)?.data;
+    if (!Array.isArray(rows) || !rows.length) throw new PriceSourceError("Missing GeckoTerminal pools for price timestamp");
+    return rows.slice(0, POOLS_PER_SORT).map((pool) => pool?.attributes?.address)
+      .filter((address): address is string => typeof address === "string" && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(address));
+  }));
+  const addresses = new Set(rankings.flatMap((ranking) => ranking.status === "fulfilled" ? ranking.value : []));
+  if (!addresses.size) {
+    const first = rankings.find((ranking) => ranking.status === "rejected");
+    if (first?.status === "rejected") throw first.reason;
+    throw new PriceSourceError("Missing valid GeckoTerminal pool addresses for price timestamp");
+  }
+  const results = await Promise.allSettled([...addresses].map(async (address) => {
     const endpoint = `${GECKOTERMINAL_API}/networks/solana/pools/${address}/trades`;
     const response = await get(endpoint);
     if (!response.ok) throw new PriceSourceError(`GeckoTerminal trades HTTP ${response.status}`);
