@@ -118,6 +118,8 @@ export async function act(agent: Keypair, owner: PublicKey, intent: Intent, log 
       log(`  CoinGecko price: ${check.rawPriceUsd ?? "unavailable"} USD | fair USDC: ${check.fairUsdc?.toFixed(6) ?? "unavailable"} | deviation: ${check.deviationBps?.toFixed(2) ?? "unavailable"} bps`);
       log(`  Endpoint: ${check.endpoint ?? "none"} | market timestamp: ${check.priceUpdatedAt ?? "unavailable"}`);
       if (check.timestampEndpoint) log(`  Timestamp source: ${check.timestampEndpoint}`);
+      if (check.primarySkippedReason)
+        log(`  Primary skipped: ${check.primaryEndpoint} — ${check.primarySkippedReason}`);
       if (!check.allow) {
         log(`  REFUSED by agent-side price policy: ${check.reason}. No purchase transaction sent.`);
         result = { ok: false, code: "PriceGuardRefused", message: check.reason };

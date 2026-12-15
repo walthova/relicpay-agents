@@ -15,7 +15,7 @@ const fixture = (body: unknown, status = 200): typeof fetch =>
   async () => new Response(JSON.stringify(body), { status });
 const geckoApi = "https://api.geckoterminal.com/api/v2";
 const geckoPrice = `${geckoApi}/simple/networks/solana/token_price/${SOL_MINT}`;
-const pools = `${geckoApi}/networks/solana/tokens/${SOL_MINT}/pools?page=1`;
+const pools = `${geckoApi}/networks/solana/tokens/${SOL_MINT}/pools?page=1&sort=h24_volume_usd_desc`;
 const trades = `${geckoApi}/networks/solana/pools/${geckoTerminal.pools.data[0].attributes.address}/trades`;
 const simplePrice = "https://api.coingecko.com/api/v3/simple/price?ids=solana&vs_currencies=usd&include_last_updated_at=true";
 const withSimpleFallback = (body: unknown): typeof fetch => (url, init) => {
@@ -29,11 +29,12 @@ const rawGeckoPrice = geckoTerminal.price.data.attributes.token_prices[SOL_MINT]
 const geckoInput = { ...input, usdcAmount: input.quoteAmount * Number(rawGeckoPrice) };
 const trade = geckoTerminal.trades.data[0].attributes;
 const tradedAt = Date.parse(trade.block_timestamp);
-const withGeckoTerminal = (tradeBody: unknown, calls: string[]): typeof fetch => (url, init) => {
+const withGeckoTerminal = (tradeBody: unknown, calls: string[], fallback = solana): typeof fetch => (url, init) => {
   calls.push(String(url));
   if (url === geckoPrice) return fixture(geckoTerminal.price)(url, init);
   if (url === pools) return fixture(geckoTerminal.pools)(url, init);
   if (url === trades) return fixture(tradeBody)(url, init);
+  if (url === simplePrice) return fixture(fallback)(url, init);
   throw new Error(`Unexpected URL: ${url}`);
 };
 
@@ -136,15 +137,21 @@ describe("CoinGecko price guard", () => {
     assert.strictEqual(result.priceUpdatedAt, new Date(tradedAt).toISOString());
   });
 
-  it("does not fall back when GeckoTerminal's matching trade is stale", async () => {
+  it("uses a fresh Simple Price observation when GeckoTerminal's matching trade is stale", async () => {
     const calls: string[] = [];
+    const now = tradedAt + 121_000;
     const result = await priceGuard(geckoInput, {
-      apiKey: "", now: () => tradedAt + 121_000, fetch: withGeckoTerminal(geckoTerminal.trades, calls),
+      apiKey: "", now: () => now,
+      fetch: withGeckoTerminal(geckoTerminal.trades, calls, {
+        solana: { usd: Number(rawGeckoPrice), last_updated_at: now / 1000 - 10 },
+      }),
     });
-    assert.isFalse(result.allow);
-    assert.match(result.reason, /stale/);
-    assert.strictEqual(result.priceUpdatedAt, new Date(tradedAt).toISOString());
-    assert.deepEqual(calls, [geckoPrice, pools, trades]);
+    assert.isTrue(result.allow);
+    assert.strictEqual(result.endpoint, simplePrice);
+    assert.strictEqual(result.primaryEndpoint, geckoPrice);
+    assert.match(result.primarySkippedReason, /stale/);
+    assert.strictEqual(result.priceUpdatedAt, new Date(now - 10_000).toISOString());
+    assert.deepEqual(calls, [geckoPrice, pools, trades, simplePrice]);
   });
 
   it("refuses an unmatched, anomalous or future-dated GeckoTerminal trade", async () => {
@@ -159,13 +166,16 @@ describe("CoinGecko price guard", () => {
         fetch: withGeckoTerminal({ data: [{ attributes: untrusted }] }, []),
       });
       assert.isFalse(result.allow);
-      assert.match(result.reason, /market timestamp/);
+      assert.match(result.primarySkippedReason, /market timestamp/);
+      assert.match(result.reason, /stale/);
+      assert.strictEqual(result.endpoint, simplePrice);
     }
   });
 
-  it("does not fall back on a GeckoTerminal HTTP error", async () => {
+  it("does not fall back on a GeckoTerminal HTTP error for a non-allowlisted mint", async () => {
     const calls: string[] = [];
-    const result = await priceGuard(input, {
+    const quoteToken = geckoTerminal.pools.data[0].attributes.address;
+    const result = await priceGuard({ ...input, quoteToken }, {
       ...options, fetch: (url, init) => {
         calls.push(String(url));
         return fixture({}, 429)(url, init);
@@ -173,6 +183,56 @@ describe("CoinGecko price guard", () => {
     });
     assert.isFalse(result.allow);
     assert.strictEqual(result.reason, "CoinGecko HTTP 429");
-    assert.deepEqual(calls, [geckoPrice]);
+    assert.deepEqual(calls, [`${geckoApi}/simple/networks/solana/token_price/${quoteToken}`]);
+  });
+
+  it("uses the newest exact non-anomalous match across pools and trades", async () => {
+    const secondPool = SOL_MINT;
+    const secondTrades = `${geckoApi}/networks/solana/pools/${secondPool}/trades`;
+    const calls: string[] = [];
+    const result = await priceGuard(geckoInput, {
+      apiKey: "", now: () => tradedAt + 150_000,
+      fetch: (url, init) => {
+        if (url === pools) return fixture({ data: [
+          geckoTerminal.pools.data[0], { attributes: { address: secondPool } },
+        ] })(url, init);
+        if (url === secondTrades) return fixture({ data: [
+          { attributes: { ...trade, price_to_in_usd: "56", block_timestamp: "2026-12-15T00:08:30Z" } },
+          { attributes: { ...trade, block_timestamp: "2026-12-15T00:08:10Z" } },
+          { attributes: { ...trade, block_timestamp: "2026-12-15T00:07:10Z" } },
+        ] })(url, init);
+        return withGeckoTerminal(geckoTerminal.trades, calls)(url, init);
+      },
+    });
+    assert.isTrue(result.allow);
+    assert.strictEqual(result.timestampEndpoint, secondTrades);
+    assert.strictEqual(result.priceUpdatedAt, "2026-12-15T00:08:10.000Z");
+    assert.notInclude(calls, simplePrice);
+  });
+
+  it("uses fresh Simple Price for an unmatched primary but refuses it for an unallowlisted mint", async () => {
+    const now = tradedAt + 30_000;
+    const fallback = { solana: { usd: Number(rawGeckoPrice), last_updated_at: now / 1000 - 3 } };
+    const unmatched = { data: [{ attributes: { ...trade, price_to_in_usd: "56" } }] };
+    const priced = await priceGuard(geckoInput, {
+      apiKey: "", now: () => now, fetch: withGeckoTerminal(unmatched, [], fallback),
+    });
+    assert.isTrue(priced.allow);
+    assert.match(priced.primarySkippedReason, /market timestamp/);
+
+    const mint = geckoTerminal.pools.data[0].attributes.address;
+    const calls: string[] = [];
+    const refused = await priceGuard({ ...geckoInput, quoteToken: mint }, {
+      apiKey: "", now: () => now, fetch: (url, init) => {
+        if (url === `${geckoApi}/simple/networks/solana/token_price/${mint}`)
+          return fixture({ data: { attributes: { token_prices: { [mint]: rawGeckoPrice } } } })(url, init);
+        if (url === pools.replace(SOL_MINT, mint))
+          return fixture(geckoTerminal.pools)(url, init);
+        return withGeckoTerminal(unmatched, calls, fallback)(url, init);
+      },
+    });
+    assert.isFalse(refused.allow);
+    assert.match(refused.reason, /market timestamp/);
+    assert.deepEqual(calls, [trades]);
   });
 });

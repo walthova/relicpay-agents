@@ -6,7 +6,7 @@ import { act, Intent } from "../agent/agent";
 import config from "../agent/config.json";
 import { priceAttribution, priceGuard, SOL_MINT } from "../agent/priceGuard";
 import {
-  COLLATERAL, MERCHANTS, MINT, POOL, PROGRAM_ID, USDC, ata, connection, loadKeypair,
+  COLLATERAL, MERCHANTS, MINT, POOL, USDC, ata, connection, loadKeypair,
   mandateOf, programFor, requireDevnet, vaultOf,
 } from "../client/relic";
 
@@ -43,12 +43,12 @@ async function main() {
   if (b.code !== "PriceGuardRefused" || b.message !== "CoinGecko price gap exceeds owner policy" || b.sig)
     throw new Error("(b) did not refuse for the expected price gap");
 
-  console.log("\n(c) Missing data: use the devnet program address as an unpriced mint");
+  console.log("\n(c) Missing data simulation: supply a malformed Solana mint");
   const c = await run({
-    ...quote, quoteToken: PROGRAM_ID.toBase58(), merchant, amount: inflated, reason: "Unpriced token quote",
+    ...quote, quoteToken: "not-a-solana-mint", merchant, amount: inflated, reason: "Invalid token mint",
   });
-  if (c.code !== "PriceGuardRefused" || !c.message?.startsWith("Missing") || c.sig)
-    throw new Error("(c) did not refuse for missing price data");
+  if (c.code !== "PriceGuardRefused" || c.message !== "Invalid Solana quote mint" || c.sig)
+    throw new Error("(c) did not refuse the simulated bad mint");
 
   if (args.includes("--refusals-only")) return;
 
