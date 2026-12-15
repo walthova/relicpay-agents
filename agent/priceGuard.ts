@@ -2,6 +2,8 @@ import { PublicKey } from "@solana/web3.js";
 
 export const SOL_MINT = "So11111111111111111111111111111111111111112";
 export const PRICE_ATTRIBUTION = "Price data by CoinGecko (https://www.coingecko.com/)";
+export const GECKOTERMINAL_ATTRIBUTION = "On-chain price data by GeckoTerminal (https://www.geckoterminal.com/), a CoinGecko product (https://www.coingecko.com/)";
+const GECKOTERMINAL_API = "https://api.geckoterminal.com/api/v2";
 
 const SIMPLE_IDS = new Map([
   [SOL_MINT, "solana"],
@@ -25,6 +27,7 @@ export type PriceDecision = {
   fetchedAt: string | null;
   priceUpdatedAt: string | null;
   endpoint: string | null;
+  timestampEndpoint: string | null;
 };
 
 type PriceOptions = {
@@ -41,6 +44,19 @@ type OnchainResponse = {
   } };
 };
 type SimpleResponse = Record<string, { usd?: unknown; last_updated_at?: unknown }>;
+type PoolResponse = { data?: { attributes?: { address?: unknown } }[] };
+type TradesResponse = { data?: { attributes?: {
+  block_timestamp?: unknown;
+  from_token_address?: unknown;
+  to_token_address?: unknown;
+  price_from_in_usd?: unknown;
+  price_to_in_usd?: unknown;
+  is_anomalous?: unknown;
+} }[] };
+
+export function priceAttribution(endpoint: string | null): string {
+  return endpoint?.startsWith(GECKOTERMINAL_API + "/") ? GECKOTERMINAL_ATTRIBUTION : PRICE_ATTRIBUTION;
+}
 
 function numberFrom(value: unknown): number | null {
   if (typeof value !== "number" &&
@@ -55,7 +71,7 @@ export async function priceGuard(
 ): Promise<PriceDecision> {
   const figures: Omit<PriceDecision, "allow" | "reason"> = {
     deviationBps: null, cgPriceUsd: null, rawPriceUsd: null, fairUsdc: null,
-    fetchedAt: null, priceUpdatedAt: null, endpoint: null,
+    fetchedAt: null, priceUpdatedAt: null, endpoint: null, timestampEndpoint: null,
   };
   const refuse = (reason: string): PriceDecision => ({ allow: false, reason, ...figures });
 
@@ -83,27 +99,34 @@ export async function priceGuard(
     const id = SIMPLE_IDS.get(mint);
     const pro = apiPlan === "pro";
     const headers: Record<string, string> = {};
+    let source = key ? "onchain" : "geckoterminal";
+    const get = (url: string) => request(url, { headers, redirect: "error", signal: AbortSignal.timeout(5000) });
     if (key) {
       figures.endpoint = `https://${pro ? "pro-api" : "api"}.coingecko.com/api/v3/onchain/simple/networks/solana/token_price/${mint}`;
       headers[pro ? "x-cg-pro-api-key" : "x-cg-demo-api-key"] = key;
-    } else if (id) {
-      figures.endpoint = `https://api.coingecko.com/api/v3/simple/price?ids=${id}&vs_currencies=usd&include_last_updated_at=true`;
     } else {
-      return refuse("Missing CoinGecko data: no keyless price for this mint");
+      figures.endpoint = `${GECKOTERMINAL_API}/simple/networks/solana/token_price/${mint}`;
     }
 
-    const response = await request(figures.endpoint, { headers, redirect: "error", signal: AbortSignal.timeout(5000) });
-    if (!response.ok) {
+    let response = await get(figures.endpoint);
+    figures.fetchedAt = new Date(now()).toISOString();
+    if (!response.ok) return refuse(`CoinGecko HTTP ${response.status}`);
+    let body = await response.json();
+    const prices = (body as OnchainResponse)?.data?.attributes?.token_prices;
+    if (source === "geckoterminal" && id && prices &&
+        typeof prices === "object" && !Array.isArray(prices) && !Object.prototype.hasOwnProperty.call(prices, mint)) {
+      source = "simple";
+      figures.endpoint = `https://api.coingecko.com/api/v3/simple/price?ids=${id}&vs_currencies=usd&include_last_updated_at=true`;
+      response = await get(figures.endpoint);
       figures.fetchedAt = new Date(now()).toISOString();
-      return refuse(`CoinGecko HTTP ${response.status}`);
+      if (!response.ok) return refuse(`CoinGecko HTTP ${response.status}`);
+      body = await response.json();
     }
-    const body = await response.json();
-    const receivedAt = now();
-    figures.fetchedAt = new Date(receivedAt).toISOString();
+
     const attributes = (body as OnchainResponse)?.data?.attributes;
     const simple = (body as SimpleResponse)?.[id];
-    const rawPrice = key ? attributes?.token_prices?.[mint] : simple?.usd;
-    const rawTimestamp = key ? attributes?.last_trade_timestamp?.[mint] : simple?.last_updated_at;
+    const rawPrice = source === "simple" ? simple?.usd : attributes?.token_prices?.[mint];
+    let seconds = numberFrom(source === "simple" ? simple?.last_updated_at : attributes?.last_trade_timestamp?.[mint]);
     figures.cgPriceUsd = numberFrom(rawPrice);
     if (figures.cgPriceUsd === null) return refuse("Missing or invalid CoinGecko price");
     figures.rawPriceUsd = rawPrice as string | number;
@@ -115,11 +138,31 @@ export async function priceGuard(
     figures.fairUsdc = fairUsdc;
     figures.deviationBps = deviationBps;
 
-    const seconds = numberFrom(rawTimestamp);
-    if (!Number.isSafeInteger(seconds) || seconds * 1000 > receivedAt)
+    if (source === "geckoterminal" && attributes?.last_trade_timestamp?.[mint] === undefined) {
+      const pools = await get(`${GECKOTERMINAL_API}/networks/solana/tokens/${mint}/pools?page=1`);
+      if (!pools.ok) return refuse(`GeckoTerminal pools HTTP ${pools.status}`);
+      const pool = (await pools.json() as PoolResponse)?.data?.[0]?.attributes?.address;
+      if (typeof pool !== "string" || !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(pool))
+        return refuse("Missing GeckoTerminal top pool for price timestamp");
+      figures.timestampEndpoint = `${GECKOTERMINAL_API}/networks/solana/pools/${pool}/trades`;
+      const trades = await get(figures.timestampEndpoint);
+      if (!trades.ok) return refuse(`GeckoTerminal trades HTTP ${trades.status}`);
+      const rows = (await trades.json() as TradesResponse)?.data;
+      const trade = Array.isArray(rows) ? rows[0]?.attributes : undefined;
+      const matchesPrice = trade?.is_anomalous === false &&
+        ((trade.from_token_address === mint && trade.price_from_in_usd === rawPrice) ||
+         (trade.to_token_address === mint && trade.price_to_in_usd === rawPrice));
+      const timestamp = matchesPrice ? trade.block_timestamp : undefined;
+      if (typeof timestamp === "string" && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(timestamp)) {
+        const ms = Date.parse(timestamp);
+        if (Number.isFinite(ms) && new Date(ms).toISOString() === timestamp.replace("Z", ".000Z")) seconds = ms / 1000;
+      }
+    }
+    const checkedAt = now();
+    if (!Number.isSafeInteger(seconds) || seconds <= 0 || seconds * 1000 > checkedAt)
       return refuse("Missing or invalid CoinGecko market timestamp");
     figures.priceUpdatedAt = new Date(seconds * 1000).toISOString();
-    if (receivedAt - seconds * 1000 > policy.maxPriceAgeSec * 1000) return refuse("CoinGecko price is stale");
+    if (checkedAt - seconds * 1000 > policy.maxPriceAgeSec * 1000) return refuse("CoinGecko price is stale");
     if (deviationBps > policy.maxDeviationBps) return refuse("CoinGecko price gap exceeds owner policy");
     return { allow: true, reason: "Within owner price policy", ...figures };
   } catch {

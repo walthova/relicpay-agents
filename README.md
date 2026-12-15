@@ -118,21 +118,24 @@ The model can be fooled. The mandate cannot.
 
 ## Long Tail entry: CoinGecko price guard (built from Dec 1, 2026)
 
-This is a separate addition for the CoinGecko × Superteam Long Tail hackathon, AI Agents track. The new work is the agent-side quote check, owner policy, decision log, fixture tests and devnet demo. The original RelicPay Agents prototype and its deployed program are prior work. The entry's commit range is [`eed2e80..HEAD` on the feature branch](https://github.com/walthova/relicpay-agents/compare/eed2e80...devin/1797042975-coingecko-price-guard).
+This is a separate addition for the CoinGecko × Superteam Long Tail hackathon, AI Agents track. The new work is the agent-side quote check, owner policy, decision log, fixture tests and devnet demo. The original RelicPay Agents prototype and its deployed program are prior work. See the [original entry commits](https://github.com/walthova/relicpay-agents/compare/eed2e80...devin/1797042975-coingecko-price-guard) and the [keyless GeckoTerminal follow-up](https://github.com/walthova/relicpay-agents/compare/75fec17...devin/1797296123-geckoterminal-keyless).
 
 ### How CoinGecko API is used
 
-- With a key, the guard calls [Onchain Simple Token Price](https://docs.coingecko.com/reference/onchain-simple-price), `/api/v3/onchain/simple/networks/solana/token_price/{mint}`. It reads `data.attributes.token_prices[mint]` (USD) and `data.attributes.last_trade_timestamp[mint]` (Unix seconds). Demo keys use `x-cg-demo-api-key` on `api.coingecko.com`; Pro keys use `x-cg-pro-api-key` on `pro-api.coingecko.com`. The keyed path has only been tested with fixtures; the live evidence below uses the keyless path.
-- Without a key, [Simple Price](https://docs.coingecko.com/reference/simple-price) is available for an explicit mint-to-ID allowlist (wrapped SOL → `solana`, JUP → `jupiter-exchange-solana`). The request asks for `vs_currencies=usd&include_last_updated_at=true` and reads the ID's `usd` and `last_updated_at`. Other mints are refused without a key; keyed API errors do not silently switch sources.
+- Without a key, the guard first calls [GeckoTerminal](https://www.geckoterminal.com/), CoinGecko's public on-chain API, at `https://api.geckoterminal.com/api/v2/simple/networks/solana/token_price/{mint}` and reads `data.attributes.token_prices[mint]`. When the response has no source timestamp, the guard finds the token's top pool and uses the latest trade's `block_timestamp` only if the trade is non-anomalous and matches the mint and exact USD price. A missing, mismatched or stale trade cannot authorize a payment.
+- If GeckoTerminal returns a price map without the requested mint, the guard can fall back to CoinGecko [Simple Price](https://docs.coingecko.com/reference/simple-price) for allowlisted mints (wrapped SOL → `solana`, JUP → `jupiter-exchange-solana`). The request asks for `vs_currencies=usd&include_last_updated_at=true` and reads the ID's `usd` and `last_updated_at`. HTTP errors, invalid prices and stale data do not trigger this fallback.
+- With a key, the guard instead calls [Onchain Simple Token Price](https://docs.coingecko.com/reference/onchain-simple-price), `/api/v3/onchain/simple/networks/solana/token_price/{mint}`. It reads `data.attributes.token_prices[mint]` (USD) and `data.attributes.last_trade_timestamp[mint]` (Unix seconds). Demo keys use `x-cg-demo-api-key` on `api.coingecko.com`; Pro keys use `x-cg-pro-api-key` on `pro-api.coingecko.com`. The keyed path remains fixture-tested only and does not fall back on errors.
 - No local price cache: every check requests a new observation. CoinGecko can return cached market data, so the guard rejects missing, invalid, future-dated or stale source timestamps; receipt time alone never establishes freshness. The owner sets `maxPriceAgeSec` and `maxDeviationBps` in [`agent/config.json`](agent/config.json).
-- All payment amounts are mock USDC on devnet. Fair value is token quantity × token USD price, treating mock USDC as USD-denominated. The deviation check is two-sided: it refuses quotes that look too cheap as well as too expensive whenever the gap exceeds the owner's limit in basis points. Missing data and request errors also stop the purchase before a transaction is built. USDC quotes log `USDC quote, no price check`. Price data by [CoinGecko](https://www.coingecko.com/).
-- One JSON object per agent decision goes to `logs/price-guard.jsonl`: quote/payment inputs and policy, endpoint actually used, raw price, market and receipt timestamps, outcome and signature if the purchase succeeded. The [sample log](logs/price-guard.sample.jsonl) is from a real run and contains no keys.
+- All payment amounts are mock USDC on devnet. Fair value is token quantity × token USD price, treating mock USDC as USD-denominated. The deviation check is two-sided: it refuses quotes that look too cheap as well as too expensive whenever the gap exceeds the owner's limit in basis points. Missing data and request errors also stop the purchase before a transaction is built. USDC quotes log `USDC quote, no price check`. Price data by [CoinGecko](https://www.coingecko.com/) and [GeckoTerminal](https://www.geckoterminal.com/), a CoinGecko product.
+- One JSON object per agent decision goes to `logs/price-guard.jsonl`: quote/payment inputs and policy, endpoint actually used, timestamp source if separate, raw price, market and receipt timestamps, outcome and signature if the purchase succeeded. The [sample log](logs/price-guard.sample.jsonl) is from the earlier live Simple Price run and contains no keys.
 
 ### How Solana is used
 
 The demo reuses the deployed program [`HwMQv76mcuPCMmoW3APdn3ceqikHWoWRq1YVy5n3PurH`](https://explorer.solana.com/address/HwMQv76mcuPCMmoW3APdn3ceqikHWoWRq1YVy5n3PurH?cluster=devnet); no program changes or redeploy. The owner creates a mandate PDA derived from `["mandate", owner, agent]`. Only the agent's own scoped keypair signs the purchase; it never receives the owner's signing key. The price guard is an **off-chain, agent-side policy check**, not on-chain enforcement. The mandate still enforces the spending caps, approved merchants, expiry and revocation.
 
-Case (a) was confirmed on devnet: [`zxSjt3BWY8ktDyfevRtBA5j7H5KXjRfGVMULhzcTkR8JsyEJwRgbRqLeRNWXmSygMJbQ6jJBys7dzdp7jBTXtfr`](https://explorer.solana.com/tx/zxSjt3BWY8ktDyfevRtBA5j7H5KXjRfGVMULhzcTkR8JsyEJwRgbRqLeRNWXmSygMJbQ6jJBys7dzdp7jBTXtfr?cluster=devnet). Cases (b) and (c) sent no purchase transactions. The screenshots and sample log are from the same run.
+In the earlier live Simple Price demo, case (a) was confirmed on devnet: [`zxSjt3BWY8ktDyfevRtBA5j7H5KXjRfGVMULhzcTkR8JsyEJwRgbRqLeRNWXmSygMJbQ6jJBys7dzdp7jBTXtfr`](https://explorer.solana.com/tx/zxSjt3BWY8ktDyfevRtBA5j7H5KXjRfGVMULhzcTkR8JsyEJwRgbRqLeRNWXmSygMJbQ6jJBys7dzdp7jBTXtfr?cluster=devnet). Cases (b) and (c) sent no purchase transactions. The screenshots and sample log are from that earlier run.
+
+**GeckoTerminal three-case rerun: pending a fresh price.** The Dec 15 live keyless attempt reached `/api/v2/simple/networks/solana/token_price/{mint}` and matched the SOL price to a top-pool trade timestamped `2026-12-15T00:06:10Z`, outside the 180-second policy. The demo stopped before setting up a purchase: `Cannot prepare live quote: CoinGecko price is stale`. It sent no transaction and did not replace the earlier evidence.
 
 ### Run the Long Tail demo
 
@@ -142,7 +145,7 @@ Use Node 22.12+ and run from the repository root:
 npm ci
 npm test -- price-guard.ts agent.ts
 
-# Optional: use the primary onchain endpoint. Leave the key empty for the public fallback.
+# Optional: set a key to use CoinGecko's authenticated onchain endpoint instead of GeckoTerminal.
 cp .env.example .env
 # Edit .env locally, then load it into your shell:
 set -a; . ./.env; set +a
@@ -155,11 +158,11 @@ npm run longtail-demo -- --refusals-only
 LONGTAIL_FUNDER=/path/to/devnet-keypair.json npm run longtail-demo
 ```
 
-The script runs (b) and (c) before (a) so the refusal cases can run without a funded wallet. It derives the fair and inflated USDC requests from live market data, then checks each quoted payment independently. Case (c) supplies the program address as an unpriced mint; on the keyless path it is refused before making a price request. Case (a) uses fresh, separate owner and agent wallets and obtains collateral from the mock USDC faucet. The script requires devnet even if `RPC_URL` is overridden.
+The script runs (b) and (c) before (a) so the refusal cases can run without a funded wallet. It derives the fair and inflated USDC requests from live market data, then checks each quoted payment independently. Case (c) supplies the program address as an unpriced mint; GeckoTerminal returns no price for it, and it is not eligible for Simple Price fallback. Case (a) uses fresh, separate owner and agent wallets and obtains collateral from the mock USDC faucet. The script requires devnet even if `RPC_URL` is overridden.
 
 For an existing mandate, pass the merchant's structured token quote directly to `npm run agent -- --quote-file /path/to/quote.json` with `OWNER` and `AGENT_KEY` set. The JSON fields are `merchant`, `reason`, `quoteToken` (Solana mint), `quoteAmount` (token units), and `amount` (requested USDC). The original natural-language mode is for USDC-denominated requests, not a market data source.
 
-#### Captured devnet output
+#### Captured devnet output from the earlier Simple Price run
 
 ![Fair quote accepted and purchase confirmed on devnet; price data by CoinGecko](docs/longtail-fair.png)
 
