@@ -1,0 +1,28 @@
+{
+  "price": {
+    "data": {
+      "attributes": {
+        "token_prices": {
+          "So11111111111111111111111111111111111111112": "55.829125018407746315632221427"
+        }
+      }
+    }
+  },
+  "pools": {
+    "data": [
+      { "attributes": { "address": "7Bqxw8DRkHJc1iGcxbXJFqH9NPtJABetRSFQJsPEYaJp" } }
+    ]
+  },
+  "trades": {
+    "data": [
+      {
+        "attributes": {
+          "block_timestamp": "2026-12-15T00:06:10Z",
+          "to_token_address": "So11111111111111111111111111111111111111112",
+          "price_to_in_usd": "55.829125018407746315632221427",
+          "is_anomalous": false
+        }
+      }
+    ]
+  }
+}

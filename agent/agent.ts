@@ -32,7 +32,7 @@ import {
   vaultOf,
 } from "../client/relic";
 import config from "./config.json";
-import { PRICE_ATTRIBUTION, priceGuard } from "./priceGuard";
+import { priceAttribution, priceGuard } from "./priceGuard";
 
 export type Intent = {
   merchant: string;
@@ -114,9 +114,12 @@ export async function act(agent: Keypair, owner: PublicKey, intent: Intent, log 
     if (!check) {
       log("USDC quote, no price check");
     } else {
-      log(PRICE_ATTRIBUTION);
+      log(priceAttribution(check.endpoint));
       log(`  CoinGecko price: ${check.rawPriceUsd ?? "unavailable"} USD | fair USDC: ${check.fairUsdc?.toFixed(6) ?? "unavailable"} | deviation: ${check.deviationBps?.toFixed(2) ?? "unavailable"} bps`);
       log(`  Endpoint: ${check.endpoint ?? "none"} | market timestamp: ${check.priceUpdatedAt ?? "unavailable"}`);
+      if (check.timestampEndpoint) log(`  Timestamp source: ${check.timestampEndpoint}`);
+      if (check.primarySkippedReason)
+        log(`  Primary skipped: ${check.primaryEndpoint} — ${check.primarySkippedReason}`);
       if (!check.allow) {
         log(`  REFUSED by agent-side price policy: ${check.reason}. No purchase transaction sent.`);
         result = { ok: false, code: "PriceGuardRefused", message: check.reason };
@@ -137,7 +140,7 @@ export async function act(agent: Keypair, owner: PublicKey, intent: Intent, log 
           usdcAmount, policy,
         },
         ...(check ?? { endpoint: null, rawPriceUsd: null, fetchedAt: null, priceUpdatedAt: null }),
-        attribution: check ? PRICE_ATTRIBUTION : null,
+        attribution: check ? priceAttribution(check.endpoint) : null,
         decision: check ? (check.allow ? "allow" : "refuse") : "skip",
         txSignature: result?.sig ?? null,
       }) + "\n");
