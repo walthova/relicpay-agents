@@ -8,8 +8,10 @@
 // the final say: the agent can only ask, the mandate decides.
 
 import Anthropic from "@anthropic-ai/sdk";
+import BN from "bn.js";
 import fs from "fs";
 import path from "path";
+import { randomBytes } from "node:crypto";
 import { stripVTControlCharacters } from "node:util";
 import { Keypair, PublicKey } from "@solana/web3.js";
 import {
@@ -31,6 +33,7 @@ import {
   status,
   vaultOf,
 } from "../client/relic";
+import { CreditState, drawCredit, explainV2Error, readCreditState, V2ClientOptions } from "../client/v2";
 import config from "./config.json";
 import { priceAttribution, priceGuard } from "./priceGuard";
 
@@ -93,10 +96,20 @@ function resolveMerchant(m: string): PublicKey {
 }
 
 export type ActResult = { ok: boolean; sig?: string; code?: string; message?: string };
+export type Backend = "prototype" | "v2-localnet";
+export type ActOptions = { backend?: Backend; v2?: V2ClientOptions };
 
-export async function act(agent: Keypair, owner: PublicKey, intent: Intent, log = console.log): Promise<ActResult> {
+export async function act(
+  agent: Keypair, owner: PublicKey, intent: Intent, log = console.log, options: ActOptions = {},
+): Promise<ActResult> {
+  const backend = options.backend ?? process.env.RELICPAY_BACKEND ?? config.backend;
+  if (backend !== "prototype" && backend !== "v2-localnet") {
+    const message = "Choose the prototype or v2-localnet backend.";
+    log(`  REFUSED: ${message} No purchase transaction sent.`);
+    return { ok: false, code: "InvalidBackend", message };
+  }
   const usdcQuote = (intent.quoteToken === undefined && intent.quoteAmount === undefined) ||
-    intent.quoteToken === MINT.toBase58();
+    (backend === "prototype" && intent.quoteToken === MINT.toBase58());
   const policy = config.pricePolicy;
   const usdcAmount = Math.round(intent.amount * 1_000_000) / 1_000_000;
   const check = usdcQuote ? null : await priceGuard({
@@ -111,6 +124,7 @@ export async function act(agent: Keypair, owner: PublicKey, intent: Intent, log 
   let result: ActResult;
 
   try {
+    if (backend === "v2-localnet") log("Backend: v2-localnet");
     if (!check) {
       log("USDC quote, no price check");
     } else {
@@ -125,10 +139,10 @@ export async function act(agent: Keypair, owner: PublicKey, intent: Intent, log 
         result = { ok: false, code: "PriceGuardRefused", message: check.reason };
         return result;
       }
-      await requireDevnet();
+      if (backend === "prototype") await requireDevnet();
       log("  ALLOWED by agent-side price policy; on-chain mandate checks still apply.");
     }
-    result = await submitPurchase(agent, owner, intent, log);
+    result = await submitPurchase(backend, agent, owner, intent, log, options.v2);
     return result;
   } finally {
     try {
@@ -136,7 +150,7 @@ export async function act(agent: Keypair, owner: PublicKey, intent: Intent, log 
         recordedAt: new Date().toISOString(),
         inputs: {
           owner: owner.toBase58(), agent: agent.publicKey.toBase58(), merchant: intent.merchant,
-          quoteMint: intent.quoteToken ?? (usdcQuote ? MINT.toBase58() : null), quoteAmount: intent.quoteAmount ?? null,
+          quoteMint: intent.quoteToken ?? (backend === "prototype" && usdcQuote ? MINT.toBase58() : null), quoteAmount: intent.quoteAmount ?? null,
           usdcAmount, policy,
         },
         ...(check ?? { endpoint: null, rawPriceUsd: null, fetchedAt: null, priceUpdatedAt: null }),
@@ -158,7 +172,11 @@ export async function act(agent: Keypair, owner: PublicKey, intent: Intent, log 
   }
 }
 
-async function submitPurchase(agent: Keypair, owner: PublicKey, intent: Intent, log: typeof console.log): Promise<ActResult> {
+async function submitPurchase(
+  backend: Backend, agent: Keypair, owner: PublicKey, intent: Intent, log: typeof console.log, v2?: V2ClientOptions,
+): Promise<ActResult> {
+  if (backend === "v2-localnet") return submitV2Purchase(agent, owner, intent, log, v2);
+
   const merchant = resolveMerchant(intent.merchant);
   const { mandate, line, debt } = await status(owner, agent.publicKey);
   if (!mandate) {
@@ -198,6 +216,64 @@ async function submitPurchase(agent: Keypair, owner: PublicKey, intent: Intent, 
     log(`  BLOCKED on-chain (${code}): ${message}`);
     return { ok: false, code, message };
   }
+}
+
+const V2_INSTALLMENT_COUNT = 3;
+const V2_INTERVAL_DAYS = 30;
+
+function formatV2Usdc(amount: BN): string {
+  const digits = amount.toString().padStart(7, "0");
+  const fraction = digits.slice(-6).replace(/0+$/, "");
+  return fraction ? `${digits.slice(0, -6)}.${fraction}` : digits.slice(0, -6);
+}
+
+async function submitV2Purchase(
+  agent: Keypair, owner: PublicKey, intent: Intent, log: typeof console.log, options?: V2ClientOptions,
+): Promise<ActResult> {
+  const refuse = (code: string, message: string): ActResult => {
+    log(`  REFUSED before v2 draw (${code}): ${message} No purchase transaction sent.`);
+    return { ok: false, code, message };
+  };
+  const baseUnits = Math.round(intent.amount * 1_000_000);
+  if (!Number.isSafeInteger(baseUnits) || baseUnits <= 0) {
+    return refuse("InvalidAmount", "The purchase amount must round to positive USDC base units within the supported range.");
+  }
+  let merchant: PublicKey;
+  try {
+    merchant = resolveMerchant(intent.merchant);
+  } catch {
+    return refuse("InvalidMerchant", "Use a known merchant name or a valid Solana address.");
+  }
+  const principal = new BN(baseUnits);
+  let state: CreditState;
+  try {
+    state = await readCreditState(owner, options);
+  } catch (err) {
+    const { code, message } = explainV2Error(err);
+    return refuse(code, `Could not read v2 credit state. ${message}`);
+  }
+  log(`  Credit pre-flight: collateral ${formatV2Usdc(state.collateral)} USDC | limit ${formatV2Usdc(state.creditLimit)} USDC | ` +
+    `outstanding debt ${formatV2Usdc(state.outstandingDebt)} USDC | available ${formatV2Usdc(state.availableCredit)} USDC | ` +
+    `paused: ${state.paused ? "yes" : "no"} | frozen: ${state.frozen ? "yes" : "no"}`);
+  if (state.paused) return refuse("CreditPaused", "New credit draws are paused.");
+  if (state.frozen) return refuse("CreditLineFrozen", "This credit line is frozen.");
+  if (principal.gt(state.availableCredit)) return refuse("ExceedsCreditLimit", "The purchase exceeds available credit.");
+
+  const productId = randomBytes(16).toString("hex");
+  const usdc = formatV2Usdc(principal);
+  log(`  Preview: draw ${usdc} USDC for ${merchantName(merchant)}, payable in ${V2_INSTALLMENT_COUNT} installments every ${V2_INTERVAL_DAYS} days.`);
+  log(`  Credit draw product ID: ${productId}`);
+  let sig: string;
+  try {
+    sig = await drawCredit(agent, owner, merchant, principal, V2_INSTALLMENT_COUNT, new BN(V2_INTERVAL_DAYS * 86_400), productId, options);
+  } catch (err) {
+    const { code, message } = explainV2Error(err);
+    log(`  BLOCKED v2 draw (${code}): ${message}`);
+    return { ok: false, code, message };
+  }
+  log(`  APPROVED on-chain. ${merchantName(merchant)} paid ${usdc} USDC up front by the v2 lending vault.`);
+  log(`  Localnet transaction signature: ${sig}`);
+  return { ok: true, sig };
 }
 
 if (require.main === module) {
