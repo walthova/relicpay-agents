@@ -1,10 +1,25 @@
-# RelicPay Agents
+# RelicPay Agents (prototype)
 
-**The first protocol where AI agents can buy now, pay later on your behalf, safely.**
+**A hackathon prototype of agent credit for RelicPay: the design lets an AI agent spend inside limits its owner sets. In development, not live. Devnet only, mock USDC, not audited.**
 
-Give your agent a company card with a written job description. The rules live on-chain, so even a hacked or confused agent cannot overspend.
+Give your agent a company card with a written job description. The program enforces the owner's spending rules on-chain.
 
-> **Devnet only. Mock USDC. Not audited.** This is a hackathon build. Do not use real funds.
+Do not use real funds.
+
+## Backends
+
+- `prototype` (default): uses the standalone hackathon demo program `HwMQv76mcuPCMmoW3APdn3ceqikHWoWRq1YVy5n3PurH`. This is the demo program, not the RelicPay protocol.
+- `v2-localnet`: connects to the [`relicpay-v2` credit line](https://github.com/walthova/relicpay-v2) on localnet only. The v2 credit line is unaudited and has not been deployed. Devnet use is blocked by the requirements in [`docs/DEVNET_READINESS.md`](https://github.com/walthova/relicpay-v2/blob/e606979d9abfa2bb9287cc56af8d374b9e45cb1d/docs/DEVNET_READINESS.md).
+
+Run the v2 backend tests from the repository root with Node 22.12+, Anchor 0.32.1, and Agave 3.0.11:
+
+```bash
+npm ci
+scripts/build-v2-localnet.sh
+npm run test:v2
+```
+
+The integration tests start their own local validator and use mock USDC. To select v2 for the CLI, set `RELICPAY_BACKEND=v2-localnet`, `OWNER` to the owner's public key, and `AGENT_KEY` to the agent's keypair path. The local validator at `http://127.0.0.1:8899` must have the v2 program, a funded lending vault, owner collateral, an authorized agent mandate, and the merchant's token account already set up.
 
 ## The problem
 
@@ -66,7 +81,7 @@ Every error has a plain-English message that the agent reads back to the owner.
 
 - Program ID (devnet): `HwMQv76mcuPCMmoW3APdn3ceqikHWoWRq1YVy5n3PurH`
 - Explorer: https://explorer.solana.com/address/HwMQv76mcuPCMmoW3APdn3ceqikHWoWRq1YVy5n3PurH?cluster=devnet
-- **Live on devnet** (deployed 2026-11-08). A real run of `./demo.sh`:
+- **Prototype deployed for devnet testing** (2026-11-08). Example transactions from `./demo.sh`:
   - [Agent buys a 40 USDC print, merchant paid up front](https://explorer.solana.com/tx/41crLpKZLrcwe2Rp3YWYB8kZ7AiJv449pxa7YAovLc8fEAiGiotcThJJyknQ7b3X6EvcbxJKsViyf4MR9229MsC6?cluster=devnet)
   - [Owner writes the mandate](https://explorer.solana.com/tx/2JRX7r4JguokfkrZeuA2WxaS4JX2wpFmP5AWntJ361dLgtvzzhq4mSZzpNrAnNc22bQFp7vWE44ZZVrH7XjbFpFw?cluster=devnet)
   - [Owner revokes the agent in one transaction](https://explorer.solana.com/tx/45QDuFsKiNd7ph8WAgJ7E74rSZVQw2cpf8zhd2idzFZwhZozawVo12dpg7vZN497Bv3TCSAKs7HLgBK88HRqFWAy?cluster=devnet)
@@ -112,7 +127,7 @@ Run everything locally instead of devnet: start `solana-test-validator` with the
 1. Takes a plain-English request: "buy the $40 print from IBG Shop".
 2. Claude (`claude-opus-5-5`, key from `ANTHROPIC_API_KEY` only) turns it into `{ merchant, amount, reason }`. Without a key, a local parser does the same for the demo.
 3. Prints a preview: "Agent will spend 40 USDC at IBG Shop. Mandate remaining after: 20 USDC. Credit line used: 40%."
-4. Sends `agent_purchase`. If the chain says no, it explains why in plain English.
+4. Sends `agent_purchase` with the prototype or `agent_draw_credit` with the v2 backend. If the chain says no, it explains why in plain English.
 
 The model can be fooled. The mandate cannot.
 
@@ -127,7 +142,7 @@ This is a separate addition for the CoinGecko × Superteam Long Tail hackathon, 
 - With a key, the guard instead calls [Onchain Simple Token Price](https://docs.coingecko.com/reference/onchain-simple-price), `/api/v3/onchain/simple/networks/solana/token_price/{mint}`. It reads `data.attributes.token_prices[mint]` (USD) and `data.attributes.last_trade_timestamp[mint]` (Unix seconds). Demo keys use `x-cg-demo-api-key` on `api.coingecko.com`; Pro keys use `x-cg-pro-api-key` on `pro-api.coingecko.com`. The keyed path remains fixture-tested only and does not fall back on errors.
 - No local price cache: every check requests a new observation. CoinGecko can return cached market data, so the guard rejects missing, invalid, future-dated or stale source timestamps; receipt time alone never establishes freshness. The owner sets `maxPriceAgeSec` and `maxDeviationBps` in [`agent/config.json`](agent/config.json).
 - All payment amounts are mock USDC on devnet. Fair value is token quantity × token USD price, treating mock USDC as USD-denominated. The deviation check is two-sided: it refuses quotes that look too cheap as well as too expensive whenever the gap exceeds the owner's limit in basis points. Missing data and request errors also stop the purchase before a transaction is built. USDC quotes log `USDC quote, no price check`. Price data by [CoinGecko](https://www.coingecko.com/) and [GeckoTerminal](https://www.geckoterminal.com/), a CoinGecko product.
-- One JSON object per agent decision goes to `logs/price-guard.jsonl`: quote/payment inputs and policy, endpoint actually used, timestamp source if separate, raw price, market and receipt timestamps, why the primary was skipped if fallback was used, outcome and signature if the purchase succeeded. The [sample log](logs/price-guard.sample.jsonl) is from the live run below and contains no keys.
+- One JSON object per agent decision goes to `logs/price-guard.jsonl`: quote/payment inputs and policy, endpoint actually used, timestamp source if separate, raw price, market and receipt timestamps, why the primary was skipped if fallback was used, outcome and signature if the purchase succeeded. The [sample log](logs/price-guard.sample.jsonl) is from the demo below and contains no keys.
 
 ### How Solana is used
 
@@ -156,11 +171,11 @@ npm run longtail-demo -- --refusals-only
 LONGTAIL_FUNDER=/path/to/devnet-keypair.json npm run longtail-demo
 ```
 
-The script runs (b) and (c) before (a) so the refusal cases can run without a funded wallet. It derives the fair and inflated USDC requests from live market data, then checks each quoted payment independently. Case (c) simulates unavailable market data by supplying a malformed Solana mint, which the guard refuses before calling any provider. Case (a) uses fresh, separate owner and agent wallets and obtains collateral from the mock USDC faucet. The script requires devnet even if `RPC_URL` is overridden.
+The script runs (b) and (c) before (a) so the refusal cases can run without a funded wallet. It derives the fair and inflated USDC requests from current market data, then checks each quoted payment independently. Case (c) simulates unavailable market data by supplying a malformed Solana mint, which the guard refuses before calling any provider. Case (a) uses fresh, separate owner and agent wallets and obtains collateral from the mock USDC faucet. The script requires devnet even if `RPC_URL` is overridden.
 
 For an existing mandate, pass the merchant's structured token quote directly to `npm run agent -- --quote-file /path/to/quote.json` with `OWNER` and `AGENT_KEY` set. The JSON fields are `merchant`, `reason`, `quoteToken` (Solana mint), `quoteAmount` (token units), and `amount` (requested USDC). The original natural-language mode is for USDC-denominated requests, not a market data source.
 
-#### Captured devnet output from the Dec 15 live run
+#### Captured devnet output from the Dec 15 demo
 
 ![Fair quote accepted and purchase confirmed on devnet; price data by CoinGecko](docs/longtail-fair.png)
 
@@ -180,4 +195,4 @@ This repo, the `relicpay_agents` program, agent, dashboard, and demo were built 
 
 ## Status and limits
 
-Devnet only, mock USDC, not audited. Not built yet: interest and repayment schedules, liquidation, agent identity (KYA / ERC-8004), x402 integration. An independent audit comes before any mainnet use.
+The standalone prototype uses mock USDC on devnet and is not audited. It does not implement interest, repayment schedules, liquidation, agent identity (KYA / ERC-8004), or x402 integration. An independent audit comes before any mainnet use.

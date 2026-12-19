@@ -5,6 +5,7 @@
   "engines": { "node": ">=22.12" },
   "scripts": {
     "test": "node scripts/test.js",
+    "test:v2": "node scripts/test.js v2-client.ts v2-agent.ts v2-backend.ts",
     "agent": "ts-node --transpile-only agent/agent.ts",
     "demo": "ts-node --transpile-only scripts/demo.ts",
     "longtail-demo": "ts-node --transpile-only scripts/longtail-demo.ts"

@@ -23,6 +23,34 @@ jobs:
       - run: npm ci --no-audit
       - run: npm test -- price-guard.ts agent.ts
 
+  v2-localnet:
+    name: v2 credit (localnet)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.12.0'
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install pinned Agave and Anchor releases
+        working-directory: ${{ runner.temp }}
+        run: |
+          mkdir -p bin
+          curl -fsSL --retry 3 -o agave.tar.bz2 https://github.com/anza-xyz/agave/releases/download/v3.0.11/solana-release-x86_64-unknown-linux-gnu.tar.bz2
+          echo '4244f2328885ae4e4698cac25ee6d8ce7bab7790e2d891d81ead839c09ee9c2e  agave.tar.bz2' | sha256sum -c -
+          tar -xjf agave.tar.bz2
+          curl -fsSL --retry 3 -o bin/anchor https://github.com/coral-xyz/anchor/releases/download/v0.32.1/anchor-0.32.1-x86_64-unknown-linux-gnu
+          echo '5f25b850ce80278507a98947833fcd48423391f6d145046ffb0c5fd130dec436  bin/anchor' | sha256sum -c -
+          chmod +x bin/anchor
+          printf '%s\n' "$RUNNER_TEMP/solana-release/bin" "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - run: npm ci --no-audit
+      - run: scripts/build-v2-localnet.sh
+      - run: npm run test:v2
+
   gitleaks:
     name: Gitleaks (PR diff)
     if: github.event_name == 'pull_request'

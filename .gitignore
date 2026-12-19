@@ -11,6 +11,7 @@ id.json
 target/
 node_modules/
 .anchor/
+.localnet/
 test-ledger/
 .next/
 out/

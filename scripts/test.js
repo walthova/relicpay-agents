@@ -29,7 +29,8 @@ if (selected.some((file) => !suiteFiles.includes(file))) {
   console.error("Pass test file names from tests/ or omit them to run all suites.");
   process.exit(1);
 }
-(selected.length ? selected : suiteFiles).forEach((f) => mocha.addFile(path.join(testDir, f)));
+const defaultSuites = suiteFiles.filter((f) => !f.startsWith("v2-"));
+(selected.length ? selected : defaultSuites).forEach((f) => mocha.addFile(path.join(testDir, f)));
 
 mocha.run((failures) => {
   process.exitCode = failures ? 1 : 0;
