@@ -55,7 +55,7 @@ AI agents are becoming buyers. They pay in stablecoins over rails like x402. But
   └──────────────┘                                           │
 ```
 
-In this prototype, the 100 USDC line is 80% of the 125 mock USDC deposit because the LTV is a constant set in code. That constant is not a product term. The owner can revoke; new draws are refused. A purchase that already succeeded stays settled: this prototype pays the merchant in the same transaction, and the owner's debt remains until repaid.
+In this prototype, the 100 USDC line comes from the prototype's LTV constant set in code. That constant is not a product term. The owner can revoke; new draws are refused. A purchase that already succeeded stays settled: this prototype pays the merchant in the same transaction, and the owner's debt remains until repaid.
 
 **What the agent key cannot do,** enforced by the program (and proven in tests):
 
