@@ -14,7 +14,7 @@
 
 ## What it does
 
-Give your AI agent a company card with a written job description. The owner deposits USDC collateral and gets an 80% credit line. They write a mandate for their agent on-chain: a total budget, a per-purchase cap, up to five approved merchants, and an expiry. The agent signs purchases with its own scoped key. The program checks every rule, a liquidity pool pays the merchant up front, and the owner repays over time. Every full repayment raises the owner's on-chain trust record. One tap revokes the agent.
+Give your AI agent a company card with a written job description. The owner deposits mock USDC collateral, and the prototype sets a credit line from an LTV constant in code. They write a mandate for their agent on-chain: a total budget, a per-purchase cap, up to five approved merchants, and an expiry. The agent signs purchases with its own scoped key. The program checks every rule, a liquidity pool pays the merchant up front, and the owner repays over time. Every full repayment raises the owner's on-chain trust record. The owner can revoke; new draws are refused. A purchase that already succeeded stays settled, and the owner's debt remains until repaid.
 
 ## The problem
 
@@ -25,11 +25,11 @@ AI agents are becoming buyers, paying in stablecoins over rails like x402. Today
 - Anchor 0.32.1 program on Solana devnet: CreditVault, Pool, Mandate, and Agreement PDAs. Checked math, `has_one` and signer constraints, PDA seed validation, and plain-English custom errors.
 - 18 Anchor tests: the happy path plus every rejection, including the agent trying to raise its own limits or revoke its own mandate.
 - A TypeScript agent that holds only its own key. Claude parses a plain-English request into `{merchant, amount, reason}`, the agent previews the spend, sends it, and explains any on-chain rejection in plain English.
-- A Next.js dashboard with Solana wallet adapter: deposit collateral, write a mandate, watch a live feed of agent purchases, hit the big red Revoke button, and repay.
+- A Next.js dashboard with Solana wallet adapter: deposit collateral, write a mandate, watch a live feed of agent purchases, revoke the agent, and repay.
 
 ## Demo highlights
 
-The agent buys a 40 USDC print and the merchant is paid instantly. The agent then tries a 50 USDC item and is blocked (over the cap). It falls for a prompt injection and tries to pay an unknown wallet, and is blocked (merchant not approved). The owner revokes it, and its next purchase is blocked. The owner repays, and the trust record goes up.
+The agent buys a 40 mock USDC print and the merchant is paid in the same transaction. The agent then tries a 50 mock USDC item and is blocked (over the cap). It falls for a prompt injection and tries to pay an unknown wallet, and is blocked (merchant not approved). The owner revokes it, and its next purchase is blocked. The owner repays, and the trust record goes up.
 
 **The model can be fooled. The mandate cannot.**
 
