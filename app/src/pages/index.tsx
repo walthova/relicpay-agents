@@ -76,7 +76,6 @@ export default function Home() {
     setUsdcBalance(bal ? Number(bal.value.uiAmount ?? 0) : 0);
   }, [program, wallet, connection]);
 
-  // Live feed: poll every 4 seconds.
   useEffect(() => {
     refresh().catch(() => {});
     const id = setInterval(() => refresh().catch(() => {}), 4000);
