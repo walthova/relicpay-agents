@@ -30,20 +30,20 @@ AI agents are becoming buyers. They pay in stablecoins over rails like x402. But
 ```
    OWNER (keeps their keys)                         AGENT (its own scoped key)
         │                                                   │
-        │ 1. deposit 125 USDC collateral                    │
+        │ 1. deposit 125 mock USDC collateral               │
         ▼                                                   │
-  ┌──────────────┐   credit line = 80% LTV = 100 USDC        │
+  ┌──────────────┐   prototype LTV constant: 100 USDC line   │
   │ CreditVault  │                                           │
   └──────────────┘                                           │
         │ 2. write the job description                       │
         ▼                                                    │
   ┌──────────────┐  budget 60 · 40 per purchase              │
   │   Mandate    │  IBG Shop only · expires in 24h  ◄────────┤ 3. agent_purchase(40, "IBG print")
-  └──────────────┘  revocable in one tap                     │    signed ONLY by the agent key
+  └──────────────┘  owner can revoke; new draws refused      │    signed ONLY by the agent key
         │                                                    │
         │  program checks EVERY rule before any USDC moves:  │
         │  revoked? expired? merchant approved? under cap?   │
-        │  under budget? debt stays within 80% LTV?          │
+        │  under budget? debt stays within prototype LTV?    │
         ▼                                                    │
   ┌──────────────┐  pays the merchant up front               │
   │     Pool     │ ──────────────────────────────► IBG Shop  │
@@ -55,6 +55,8 @@ AI agents are becoming buyers. They pay in stablecoins over rails like x402. But
   └──────────────┘                                           │
 ```
 
+In this prototype, the 100 USDC line comes from the prototype's LTV constant set in code. That constant is not a product term. The owner can revoke; new draws are refused. A purchase that already succeeded stays settled: this prototype pays the merchant in the same transaction, and the owner's debt remains until repaid.
+
 **What the agent key cannot do,** enforced by the program (and proven in tests):
 
 | The agent tries to... | Result |
@@ -62,7 +64,7 @@ AI agents are becoming buyers. They pay in stablecoins over rails like x402. But
 | Spend over the per-purchase cap | `OverPurchaseCap` |
 | Spend past its total budget | `OverBudget` |
 | Pay a wallet the owner never approved (prompt injection) | `MerchantNotAllowed` |
-| Push the owner past the 80% credit line | `ExceedsCreditLine` |
+| Push the owner past the prototype LTV limit | `ExceedsCreditLine` |
 | Keep spending after the owner revokes | `MandateRevoked` |
 | Spend after the mandate expires | `MandateExpired` |
 | Raise its own limits | `NotMandateOwner` |
@@ -93,9 +95,9 @@ Every error has a plain-English message that the agent reads back to the owner.
 |---|---|---|
 | `init_pool` | deployer only | Creates the pool, the mock USDC mint, and seeds liquidity |
 | `faucet` | anyone | Up to 1,000 mock USDC per call (devnet demo only) |
-| `deposit_collateral` / `withdraw_collateral` | owner | Collateral in; out only while debt stays within 80% LTV |
+| `deposit_collateral` / `withdraw_collateral` | owner | Collateral in; out only while debt stays within the prototype's LTV limit, a constant set in code |
 | `create_mandate` / `update_mandate` | owner | The agent's job description |
-| `revoke_mandate` | owner | The big red button |
+| `revoke_mandate` | owner | Owner can revoke; new draws are refused |
 | `agent_purchase` | **agent only** | Checks every rule, pool pays merchant, records the debt |
 | `repay` | owner | Repays the pool; full repayment raises the trust record |
 
