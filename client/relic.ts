@@ -6,12 +6,13 @@ import { Program } from "@coral-xyz/anchor";
 import BN from "bn.js";
 import fs from "fs";
 import path from "path";
-import { Connection, Keypair, PublicKey } from "@solana/web3.js";
+import { Commitment, Connection, Keypair, PublicKey } from "@solana/web3.js";
 import { getAssociatedTokenAddressSync } from "@solana/spl-token";
 import idl from "../idl/relicpay_agents.json";
 import merchants from "./merchants.json";
+import { devnetExplorer } from "./devnet-output";
 
-export const RPC_URL = process.env.RPC_URL ?? "https://api.devnet.solana.com";
+export const RPC_URL = process.env.RPC_URL ?? process.env.SOLANA_DEVNET_RPC_URL ?? "https://api.devnet.solana.com";
 export const PROGRAM_ID = new PublicKey((idl as any).address);
 export const MERCHANTS: Record<string, PublicKey> = Object.fromEntries(
   Object.entries(merchants).map(([name, key]) => [name, new PublicKey(key as string)])
@@ -22,10 +23,9 @@ export const merchantName = (key: PublicKey) =>
 export const USDC = (n: number) => new BN(Math.round(n * 1_000_000));
 export const fmt = (raw: BN | number | bigint) => (Number(raw.toString()) / 1_000_000).toFixed(2);
 
-export const cluster = RPC_URL.includes("devnet") ? "devnet" : `custom&customUrl=${encodeURIComponent(RPC_URL)}`;
-export const explorerTx = (sig: string) => `https://explorer.solana.com/tx/${sig}?cluster=${cluster}`;
+export const explorerTx = (sig: string) => devnetExplorer("tx", sig);
 export const explorerAddr = (a: PublicKey) =>
-  `https://explorer.solana.com/address/${a.toBase58()}?cluster=${cluster}`;
+  devnetExplorer("address", a.toBase58());
 
 const KEYS_DIR = path.join(__dirname, "..", ".keys");
 
@@ -90,10 +90,10 @@ export function explainError(err: any): { code: string; message: string } {
 }
 
 /** Owner credit + mandate status, for previews. */
-export async function status(owner: PublicKey, agent: PublicKey) {
+export async function status(owner: PublicKey, agent: PublicKey, commitment?: Commitment) {
   const reader = programFor(Keypair.generate());
-  const vault: any = await reader.account.creditVault.fetchNullable(vaultOf(owner));
-  const mandate: any = await reader.account.mandate.fetchNullable(mandateOf(owner, agent));
+  const vault: any = await reader.account.creditVault.fetchNullable(vaultOf(owner), commitment);
+  const mandate: any = await reader.account.mandate.fetchNullable(mandateOf(owner, agent), commitment);
   const collateral = vault ? Number(vault.collateral.toString()) : 0;
   const line = Math.floor((collateral * 8000) / 10000);
   const debt = vault ? Number(vault.debt.toString()) : 0;
