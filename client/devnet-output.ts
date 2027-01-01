@@ -1,5 +1,9 @@
-export function devnetExplorer(kind: "tx" | "address", value: string): string {
-  return `https://explorer.solana.com/${kind}/${encodeURIComponent(value)}?cluster=devnet`;
+export function explorerLink(kind: "tx" | "address", value: string, endpoint = ""): string {
+  const url = URL.canParse(endpoint) ? new URL(endpoint) : null;
+  const isLocal = url && ["http:", "https:"].includes(url.protocol) &&
+    (url.hostname === "127.0.0.1" || url.hostname === "localhost");
+  const query = isLocal ? `cluster=custom&customUrl=${encodeURIComponent(endpoint)}` : "cluster=devnet";
+  return `https://explorer.solana.com/${kind}/${encodeURIComponent(value)}?${query}`;
 }
 
 export function redactRpcOutput(message: string, endpoint = ""): string {

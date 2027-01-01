@@ -10,7 +10,7 @@ import { Commitment, Connection, Keypair, PublicKey } from "@solana/web3.js";
 import { getAssociatedTokenAddressSync } from "@solana/spl-token";
 import idl from "../idl/relicpay_agents.json";
 import merchants from "./merchants.json";
-import { devnetExplorer } from "./devnet-output";
+import { explorerLink } from "./devnet-output";
 
 export const RPC_URL = process.env.RPC_URL ?? process.env.SOLANA_DEVNET_RPC_URL ?? "https://api.devnet.solana.com";
 export const PROGRAM_ID = new PublicKey((idl as any).address);
@@ -23,9 +23,9 @@ export const merchantName = (key: PublicKey) =>
 export const USDC = (n: number) => new BN(Math.round(n * 1_000_000));
 export const fmt = (raw: BN | number | bigint) => (Number(raw.toString()) / 1_000_000).toFixed(2);
 
-export const explorerTx = (sig: string) => devnetExplorer("tx", sig);
+export const explorerTx = (sig: string) => explorerLink("tx", sig, RPC_URL);
 export const explorerAddr = (a: PublicKey) =>
-  devnetExplorer("address", a.toBase58());
+  explorerLink("address", a.toBase58(), RPC_URL);
 
 const KEYS_DIR = path.join(__dirname, "..", ".keys");
 

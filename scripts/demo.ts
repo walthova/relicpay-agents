@@ -13,13 +13,14 @@ import {
   DEMO_MINT, DEMO_POOL, DEMO_PROGRAM, DemoSafetyError, assertDedicatedPayerPath,
   assertMerchantPayout, assertPurchaseResult, verifyDevnet,
 } from "./demo-safety";
-import { redactRpcOutput } from "../client/devnet-output";
+import { explorerLink, redactRpcOutput } from "../client/devnet-output";
 import type { Intent } from "../agent/agent";
 
 // DEMO_PAUSE (ms) slows the demo between steps, e.g. for a narrated recording.
 const PAUSE = Number(process.env.DEMO_PAUSE ?? 800);
 const pause = (_ms?: number) => new Promise((r) => setTimeout(r, PAUSE));
 const step = (n: number, title: string) => console.log(`\n\x1b[1m[${n}] ${title}\x1b[0m`);
+const explorerTx = (sig: string) => explorerLink("tx", sig);
 const finalized = { commitment: "finalized", preflightCommitment: "confirmed" } as const;
 const endpoint = process.env.RPC_URL ?? process.env.SOLANA_DEVNET_RPC_URL;
 let stage = "preflight";
@@ -36,7 +37,7 @@ async function main() {
   const useClaude = args.includes("--claude");
   const {
     COLLATERAL, LIQUIDITY, MERCHANTS, MINT, POOL, PROGRAM_ID, USDC, agreementOf, ata,
-    connection, explorerTx, fmt, loadKeypair, mandateOf, programFor, saveKeypair, status, vaultOf,
+    connection, fmt, loadKeypair, mandateOf, programFor, saveKeypair, status, vaultOf,
   } = await import("../client/relic");
   if (!PROGRAM_ID.equals(DEMO_PROGRAM) || !POOL.equals(DEMO_POOL) || !MINT.equals(DEMO_MINT))
     throw new DemoSafetyError("The demo client configuration does not match the approved devnet addresses.");

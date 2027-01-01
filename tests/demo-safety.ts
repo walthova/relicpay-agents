@@ -6,7 +6,7 @@ import { assert } from "chai";
 import { rejects } from "node:assert/strict";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { devnetExplorer, redactRpcOutput } from "../client/devnet-output";
+import { explorerLink, redactRpcOutput } from "../client/devnet-output";
 import idl from "../idl/relicpay_agents.json";
 import {
   DEMO_MINT, DEMO_POOL, DEMO_PROGRAM, DEVNET_GENESIS, assertDedicatedPayerPath,
@@ -66,15 +66,27 @@ describe("pilot demo safety", () => {
 
   it("redacts endpoints and hosts while retaining standard devnet explorer links", () => {
     const endpoint = "https://private.example/rpc/secret?key=private-query";
-    const tx = devnetExplorer("tx", "123");
+    const tx = explorerLink("tx", "123");
     assert.equal(tx, "https://explorer.solana.com/tx/123?cluster=devnet");
-    assert.equal(devnetExplorer("address", DEMO_PROGRAM.toBase58()),
+    assert.equal(explorerLink("address", DEMO_PROGRAM.toBase58()),
       `https://explorer.solana.com/address/${DEMO_PROGRAM.toBase58()}?cluster=devnet`);
     const safe = redactRpcOutput(`Failed at ${endpoint}; ws wss://ws.private.example/path?key=ws-key private.example\n${tx}`, endpoint);
     assert.notMatch(safe, /private\.example|private-query|ws-key|secret/);
     assert.include(safe, tx);
     assert.equal(redactRpcOutput("", endpoint), "");
     assert.equal(redactRpcOutput("https://explorer.solana.com/tx/123?cluster=devnet&key=no"), "[redacted URL]");
+  });
+
+  it("uses custom Explorer links only for loopback RPCs and never includes remote credentials", () => {
+    for (const endpoint of ["http://127.0.0.1:8899", "http://localhost:18999"]) {
+      const query = `?cluster=custom&customUrl=${encodeURIComponent(endpoint)}`;
+      assert.equal(explorerLink("tx", "123", endpoint), `https://explorer.solana.com/tx/123${query}`);
+      assert.equal(explorerLink("address", "123", endpoint), `https://explorer.solana.com/address/123${query}`);
+    }
+    for (const endpoint of ["https://private.example/rpc?key=secret", "https://localhost.private.example/rpc", "https://localhost@private.example/rpc"]) {
+      assert.equal(explorerLink("tx", "123", endpoint), "https://explorer.solana.com/tx/123?cluster=devnet");
+      assert.equal(explorerLink("address", "123", endpoint), "https://explorer.solana.com/address/123?cluster=devnet");
+    }
   });
 
   it("excludes the standard Solana key directory", () => {
