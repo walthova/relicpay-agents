@@ -4,6 +4,7 @@ import BN from "bn.js";
 import { Keypair, LAMPORTS_PER_SOL, PublicKey, SystemProgram, Transaction } from "@solana/web3.js";
 import { useAnchorWallet, useConnection } from "@solana/wallet-adapter-react";
 import { AgentConsole, loadDemoAgent } from "../components/AgentConsole";
+import { parseApprovedMerchants } from "../lib/approved-merchants";
 import {
   COLLATERAL,
   LIQUIDITY,
@@ -119,10 +120,7 @@ export default function Home() {
   const createMandate = () =>
     run("Mandate written on-chain. Your agent can now spend inside it.", async () => {
       const agent = new PublicKey(agentKey.trim());
-      const allowed = merchantList
-        .split(/[\s,]+/)
-        .filter(Boolean)
-        .map((m) => new PublicKey(MERCHANTS[m] ?? m));
+      const allowed = parseApprovedMerchants(merchantList);
       // The built-in demo agent needs a little devnet SOL for its own fees.
       const fundAgent =
         demoAgent && agent.equals(demoAgent.publicKey)
@@ -262,7 +260,7 @@ export default function Home() {
                 <input inputMode="numeric" value={hours} onChange={(e) => setHours(e.target.value)} />
               </div>
             </div>
-            <label>Approved merchants (names or addresses, up to 5)</label>
+            <label>Approved merchants (names or addresses, comma or newline separated, up to 5)</label>
             <textarea rows={2} value={merchantList} onChange={(e) => setMerchantList(e.target.value)} />
             <p className="muted">Known: {Object.keys(MERCHANTS).join(", ")}</p>
             <button disabled={busy || !agentKey || !vault} onClick={createMandate}>

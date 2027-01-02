@@ -32,7 +32,7 @@ const R: any = run;
 const SCENES: Scene[] = [
   {
     title: "RelicPay Agents",
-    caption: "Credit for you and your agent. Live on Solana devnet.",
+    caption: "Credit for you and your agent. A replay of a Solana devnet demo.",
     duration: 6500,
     msgs: [],
   },
@@ -178,7 +178,7 @@ export default function Story() {
   return (
     <div className="stage">
       <Head>
-        <title>RelicPay Agents: Demo</title>
+        <title>RelicPay Agents: Historical devnet demo</title>
       </Head>
 
       {isCard ? (
@@ -198,7 +198,7 @@ export default function Story() {
               <span>github.com/walthova/relicpay-agents</span>
             </div>
           )}
-          <small>Real transactions on Solana devnet · Mock USDC · Not audited</small>
+          <small>Verified historical devnet evidence · Not a live run · Mock USDC · Not audited</small>
           {!playing && scene === 0 && (
             <button className="play" onClick={() => setPlaying(true)}>
               Play
@@ -284,7 +284,7 @@ export default function Story() {
                 <i key={i} className={i + 1 <= scene ? "on" : ""} />
               ))}
             </div>
-            <span>Real transactions on Solana devnet · Mock USDC · Not audited</span>
+            <span>Verified historical devnet evidence · Not a live run · Mock USDC</span>
           </footer>
         </>
       )}

@@ -106,12 +106,12 @@ Every error has a plain-English message that the agent reads back to the owner.
 Requirements: Rust, Solana CLI, Anchor 0.32.1, Node 22.12+.
 
 ```bash
-npm install
-anchor build && anchor test          # 18 tests: happy path + every rejection
+npm ci
+anchor build && anchor test          # localnet: happy path, refusals and fixtures
 
-# Demo on devnet (needs a funded .keys/deployer.json; keys are gitignored)
-./demo.sh                            # hardcoded requests, no API key needed
-ANTHROPIC_API_KEY=... ./demo.sh --claude   # Claude parses each request
+# See docs/PILOT_DEMO_RUNBOOK.md before a live rehearsal.
+./demo.sh --preflight                # read-only; no keypair needed
+DEMO_PAYER_KEYPAIR=/path/to/dedicated-devnet-keypair.json ./demo.sh
 
 # Talk to the agent directly after a demo run
 npm run agent -- "buy the \$40 print from IBG Shop"
@@ -120,7 +120,7 @@ npm run agent -- "buy the \$40 print from IBG Shop"
 cd app && npm install && npm run dev  # http://localhost:3100
 ```
 
-Run everything locally instead of devnet: start `solana-test-validator` with the program loaded, then prefix commands with `RPC_URL=http://127.0.0.1:8899` (dashboard: `NEXT_PUBLIC_RPC_URL`).
+The scripted pilot is devnet-only. Use the Anchor suites to exercise the prototype on localnet, or see [the pilot runbook](docs/PILOT_DEMO_RUNBOOK.md) for the wallet-free historical replay.
 
 ## The agent
 
